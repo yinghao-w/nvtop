@@ -915,7 +915,7 @@ typedef struct {
   } *processes;
 } all_processes;
 
-static all_processes all_processes_array(struct list_head *devices) {
+static all_processes all_processes_array(struct list_head *devices, bool filter_nvtop_process) {
   unsigned total_processes_count = 0;
   struct gpu_info *device;
   unsigned dev_id = 0;
@@ -923,7 +923,7 @@ static all_processes all_processes_array(struct list_head *devices) {
   list_for_each_entry(device, devices, list) { total_processes_count += device->processes_count; }
 
   all_processes merged_devices_processes;
-  merged_devices_processes.processes_count = total_processes_count;
+  merged_devices_processes.processes_count = 0;
   if (total_processes_count) {
     merged_devices_processes.processes = malloc(total_processes_count * sizeof(*merged_devices_processes.processes));
     if (!merged_devices_processes.processes) {
@@ -937,10 +937,12 @@ static all_processes all_processes_array(struct list_head *devices) {
   size_t offset = 0;
   list_for_each_entry(device, devices, list) {
     for (unsigned int j = 0; j < device->processes_count; ++j) {
-      merged_devices_processes.processes[offset].gpu_id = dev_id;
-      merged_devices_processes.processes[offset++].process = &device->processes[j];
+      if (!filter_nvtop_process || device->processes[j].pid != nvtop_pid) {
+        merged_devices_processes.processes[offset].gpu_id = dev_id;
+        merged_devices_processes.processes[offset++].process = &device->processes[j];
+        merged_devices_processes.processes_count++;
+      }
     }
-
     dev_id++;
   }
 
@@ -1434,8 +1436,7 @@ static void draw_processes(struct list_head *devices, struct nvtop_interface *in
   if (interface->process.option_window.state != nvtop_option_state_hidden)
     update_process_option_win(interface);
 
-  all_processes all_procs = all_processes_array(devices);
-  filter_out_nvtop_pid(&all_procs, interface);
+  all_processes all_procs = all_processes_array(devices, interface->options.filter_nvtop_pid);
   sort_process(all_procs, interface->options.sort_processes_by, !interface->options.sort_descending_order);
 
   if (all_procs.processes_count > 0) {
